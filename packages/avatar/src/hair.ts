@@ -82,10 +82,27 @@ function toonTexture(kind: HairTexture, x: number, y: number, z: number): number
   }
 }
 
+/** Realistic hair: fine, irregular strand grooves rather than sculpted clumps. */
+function realTexture(kind: HairTexture, x: number, y: number, z: number): number {
+  switch (kind) {
+    case "fine":
+      return 0.003 * noise3(x * 35, y * 35, z * 35);
+    case "straight": {
+      const a = Math.atan2(x, z);
+      const n = noise3(x * 2, y * 2, z * 2);
+      return 0.008 * Math.sin(a * 34 + 2.4 * n) + 0.004 * Math.sin(a * 63 + y * 4 + 3 * n);
+    }
+    case "curly":
+      return 0.034 * noise3(x * 7, y * 7, z * 7) + 0.013 * noise3(x * 19, y * 19, z * 19);
+    case "coily":
+      return 0.022 * Math.abs(noise3(x * 11, y * 11, z * 11)) + 0.012 * noise3(x * 26, y * 26, z * 26);
+  }
+}
+
 export function buildHair(p: AvatarParams, rig: Rig): HairShape | null {
   const style: HairStyle = p.hair.style;
   if (style === "none") return null;
-  const texture = rig.style === "toon" ? toonTexture : softTexture;
+  const texture = rig.style === "toon" ? toonTexture : rig.style === "real" ? realTexture : softTexture;
   const v = p.hair.volume;
   const [cx, cy, cz] = rig.skullCenter;
   const masc = p.presentation === "masculine";
@@ -255,6 +272,9 @@ export function buildHair(p: AvatarParams, rig: Rig): HairShape | null {
           // A shell around the skull that falls past the face, then trimmed.
           let fall = ellipsoid(x, y - 0.1, z + 0.12, 1.02 * v, 1.12, 1.06) - tx;
           fall = smin(fall, capsule(x, y, z, 0, 0.0, -0.35, 0, bottom + 0.3, -0.45, 0.82 * v, bob ? 0.82 : 0.7) - tx, 0.3);
+          // Realistic faces are longer and can be wider than the shell; keep the hair outside them.
+          // Only beside the face, above the mouth, so long hair never wraps under the chin.
+          if (rig.style === "real") fall = smin(fall, smax(rig.face(x, y, z) - 0.07 - tx, rig.mouth.y + 0.05 - y, 0.08), 0.1);
           fall = smax(fall, bottom - y, 0.06);
           fall = smax(fall, -faceZone(x, y, z), 0.1);
           d = smin(d, smax(fall, -rig.torso(x, y, z), 0.05), 0.08);

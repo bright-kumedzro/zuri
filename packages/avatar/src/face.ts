@@ -5,7 +5,7 @@
 
 import { Random } from "@zuri/core/random";
 import type { AvatarParams, Expression } from "./params.ts";
-import type { Rig } from "./head.ts";
+import { faceWindow, type Rig } from "./head.ts";
 
 export const FACE_UV = { x0: -1, x1: 1, y0: -1.2, y1: 0.8 } as const;
 
@@ -32,19 +32,136 @@ export function paintFace(p: AvatarParams, rig: Rig, size = 1024): HTMLCanvasEle
   const ctx = canvas.getContext("2d") as Ctx;
   ctx.fillStyle = p.skin;
   ctx.fillRect(0, 0, size, size);
-  // Draw in head units, y up.
-  ctx.setTransform(size / 2, 0, 0, -size / 2, size / 2, size * 0.4);
+  // Draw in head units, y up, over the style's projection window.
+  const W = faceWindow(rig.style);
+  const kx = size / (W.x1 - W.x0), ky = size / (W.y1 - W.y0);
+  ctx.setTransform(kx, 0, 0, -ky, -W.x0 * kx, W.y1 * ky);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
   const rng = new Random(`${p.seed}/paint`);
+  const real = rig.style === "real";
+  if (real) {
+    realTone(ctx, p, rig, rng);
+    // Realistic lips are closer to the skin tone, and the mouth line is finer.
+    p = { ...p, mouth: { ...p.mouth, color: mixHex(mixHex(p.mouth.color, "#a8505a", 0.25), p.skin, 0.18) }, blush: p.blush * 0.45 };
+  }
   blush(ctx, p);
   if (p.freckles > 0) freckles(ctx, p, rng);
-  if (p.facialHair === "stubble" || p.facialHair === "beard" || p.facialHair === "goatee") stubble(ctx, p, rng);
+  if (p.facialHair === "stubble" || p.facialHair === "beard" || p.facialHair === "goatee") {
+    if (real) {
+      // Realistic stubble fades out at its edges: paint it on its own layer and soften that.
+      const layer = makeCanvas(size, size);
+      const lctx = layer.getContext("2d") as Ctx;
+      lctx.setTransform(kx, 0, 0, -ky, -W.x0 * kx, W.y1 * ky);
+      stubble(lctx, p, rng);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.filter = `blur(${Math.round(size / 160)}px)`;
+      ctx.drawImage(layer as CanvasImageSource, 0, 0);
+      ctx.restore();
+    } else stubble(ctx, p, rng);
+  }
   // Toon brows are sculpted in 3D (see mesh.ts) rather than painted.
-  if (rig.style !== "toon") brows(ctx, p, rig);
+  if (real) realBrows(ctx, p, rig, rng);
+  else if (rig.style !== "toon") brows(ctx, p, rig);
   mouth(ctx, p, rig);
   return canvas;
+}
+
+function mixHex(a: string, b: string, t: number): string {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const ch = (s: number) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t).toString(16).padStart(2, "0");
+  return `#${ch(16)}${ch(8)}${ch(0)}`;
+}
+
+function glow(ctx: Ctx, x: number, y: number, r: number, color: string, alpha: number, sy = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1, sy);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+  g.addColorStop(0, `rgba(${color},${alpha})`);
+  g.addColorStop(1, `rgba(${color},0)`);
+  ctx.fillStyle = g;
+  ctx.fillRect(-r, -r, 2 * r, 2 * r);
+  ctx.restore();
+}
+
+/**
+ * Realistic skin isn't one flat color: warmer and redder over the cheeks, nose and chin (more blood near the
+ * surface), a little darker and cooler under the eyes and in the lid creases, with fine mottling throughout.
+ */
+function realTone(ctx: Ctx, p: AvatarParams, rig: Rig, rng: Random) {
+  const deep = 1 - p.skinDepth; // 1 = deepest tone
+  const warm = `${Math.round(196 - 60 * deep)},${Math.round(84 - 30 * deep)},${Math.round(72 - 30 * deep)}`;
+  for (const s of [-1, 1]) glow(ctx, s * 0.44, -0.36, 0.3, warm, 0.13 + 0.05 * deep, 0.8);
+  glow(ctx, 0, rig.noseTip[1], 0.13, warm, 0.16);
+  glow(ctx, 0, rig.mouth.y - 0.42, 0.2, warm, 0.07);
+  glow(ctx, 0, rig.browY + 0.25, 0.5, "255,240,225", 0.05, 0.5);
+  const under = shade(p.skin, 0.72);
+  const rgb = under.slice(5, under.lastIndexOf(","));
+  for (const s of [-1, 1]) {
+    const ex = s * rig.eye.x, ey = rig.eye.y, r = rig.eye.r;
+    // Soft shadow under the eye and a crease above the lid.
+    glow(ctx, ex + s * 0.02, ey - r * 1.35, r * 1.5, rgb, 0.3, 0.45);
+    glow(ctx, ex, ey + r * 1.25, r * 1.7, rgb, 0.22, 0.4);
+    // Darker inner corner, by the nose.
+    glow(ctx, s * (rig.eye.x - r * 1.25), ey - r * 0.1, r * 0.7, rgb, 0.3);
+  }
+  // Nasolabial folds, faint.
+  ctx.strokeStyle = shade(p.skin, 0.8, 0.22);
+  ctx.lineWidth = 0.022;
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(s * 0.13, rig.noseTip[1] - 0.02);
+    ctx.quadraticCurveTo(s * (rig.mouth.w + 0.1), rig.mouth.y + 0.06, s * (rig.mouth.w + 0.08), rig.mouth.y - 0.06);
+    ctx.stroke();
+  }
+  // Mottling.
+  for (let i = 0; i < 1800; i++) {
+    const x = rng.range(-0.95, 0.95), y = rng.range(-1.45, 0.75);
+    ctx.fillStyle = rng.next() < 0.5 ? shade(p.skin, 0.9, 0.06) : shade(p.skin, 1.08, 0.05);
+    ctx.beginPath();
+    ctx.arc(x, y, rng.range(0.008, 0.03), 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/** Brows drawn hair by hair: a faint base, then strokes that rise at the inner end and sweep out toward the tail. */
+function realBrows(ctx: Ctx, p: AvatarParams, rig: Rig, rng: Random) {
+  const t = 0.045 * p.brows.thickness;
+  for (const s of [-1, 1]) {
+    const { arch, inner: [ix, iy], middle: [mx, my], outer: [ox, oy] } = browCurve(p, rig, s);
+    const at = (f: number): [number, number] => {
+      const u = 1 - f;
+      return [u * u * ix + 2 * u * f * mx + f * f * ox, u * u * iy + 2 * u * f * my + f * f * oy];
+    };
+    void arch;
+    ctx.beginPath();
+    ctx.moveTo(ix, iy + t * 0.5);
+    ctx.quadraticCurveTo(mx, my + t * 0.55, ox, oy);
+    ctx.quadraticCurveTo(mx, my - t * 0.4, ix, iy - t * 0.45);
+    ctx.closePath();
+    ctx.fillStyle = shade(p.brows.color, 1, 0.45);
+    ctx.fill();
+    ctx.lineWidth = 0.008;
+    const n = Math.round(190 * p.brows.thickness);
+    for (let i = 0; i < n; i++) {
+      const f = rng.next();
+      const [x, y] = at(f);
+      // Thinner toward the tail.
+      const w = t * (1 - 0.6 * f);
+      const oy2 = y + rng.range(-0.5, 0.5) * w;
+      // Inner hairs point up, the rest sweep outward along the brow.
+      const ang = f < 0.18 ? Math.PI / 2 - s * 0.35 : s > 0 ? 0.25 - 0.5 * f : Math.PI - 0.25 + 0.5 * f;
+      const L = 0.035 + rng.next() * 0.025;
+      ctx.strokeStyle = shade(p.brows.color, rng.range(0.7, 1.25), rng.range(0.45, 0.9));
+      ctx.beginPath();
+      ctx.moveTo(x, oy2);
+      ctx.lineTo(x + Math.cos(ang) * L, oy2 + Math.sin(ang) * L * 0.6);
+      ctx.stroke();
+    }
+  }
 }
 
 function blush(ctx: Ctx, p: AvatarParams) {

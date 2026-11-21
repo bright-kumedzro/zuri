@@ -4,10 +4,12 @@ import {
   AvatarStage,
   ACCESSORY_LIST,
   BACKGROUNDS,
+  BOTTOM_LIST,
   CLOTH_COLORS,
   EXPRESSION_LIST,
   FACE_SHAPE_LIST,
   HAIR_STYLE_LIST,
+  SHOES_LIST,
   SKIN_TONES,
   WARDROBE,
   createFlatAvatar,
@@ -21,6 +23,7 @@ import {
   type AvatarOptions,
   type AvatarParams,
   type AvatarStyle,
+  type BodyMode,
 } from "@brightkumedzro/zuri-avatar";
 import { LANGS, detectLang, lang, setLang, t, type Key, type Lang } from "./i18n.ts";
 import { CURRENCIES, detectCurrency, formatPrice, yearly } from "./pricing.ts";
@@ -86,10 +89,10 @@ class LiveTile {
     canvas.addEventListener("pointercancel", () => (this.drag = null));
   }
 
-  async show(params: AvatarParams, style: AvatarStyle = "soft") {
+  async show(params: AvatarParams, style: AvatarStyle = "soft", body: BodyMode = "bust") {
     const id = ++this.request;
     const timer = setTimeout(() => this.spinner.classList.add("on"), 150);
-    const avatar = await factory.build(params, 1, style);
+    const avatar = await factory.build(params, 1, style, body);
     clearTimeout(timer);
     if (id !== this.request) return disposeAvatar(avatar);
     this.spinner.classList.remove("on");
@@ -111,10 +114,10 @@ class LiveTile {
   }
 
   /** PNG of the current avatar. snapshotAvatar borrows it, so hand it back afterwards. */
-  snapshot(size: number, transparent: boolean): string | null {
+  snapshot(size: number, transparent: boolean, height?: number): string | null {
     const a = this.stage.avatar;
     if (!a) return null;
-    const url = snapshotAvatar(a, { size, transparent });
+    const url = snapshotAvatar(a, { size, height, transparent });
     this.stage.scene.add(a);
     return url;
   }
@@ -179,6 +182,8 @@ function setHeroSeed(value: string, from?: HTMLInputElement) {
   const bg = generateAvatar(heroSeed, named(heroSeed)).background;
   $("#style-3d").parentElement!.style.background = bg;
   $("#style-toon").parentElement!.style.background = bg;
+  $("#style-real").parentElement!.style.background = bg;
+  $("#style-full").parentElement!.style.background = bg;
 }
 heroInput.addEventListener("input", () => setHeroSeed(heroInput.value, heroInput));
 playInput.addEventListener("input", () => setHeroSeed(playInput.value, playInput));
@@ -235,7 +240,7 @@ $("#hair-row").addEventListener("click", (e) => {
 for (const a of document.querySelectorAll<HTMLAnchorElement>("[data-look]")) {
   a.addEventListener("click", (e) => {
     e.preventDefault();
-    openBuilder({ seed: heroSeed, ...named(heroSeed), look: (a.dataset.look || undefined) as BuilderState["look"] });
+    openBuilder({ seed: heroSeed, ...named(heroSeed), look: (a.dataset.look || undefined) as BuilderState["look"], body: a.dataset.body === "full" ? "full" : undefined });
   });
 }
 
@@ -245,7 +250,9 @@ interface BuilderState extends AvatarOptions {
   seed: string;
   transparent?: boolean;
   /** Undefined is 3D. */
-  look?: "toon" | "flat";
+  look?: "toon" | "real" | "flat";
+  /** Undefined is head and shoulders. 3D looks only. */
+  body?: "full";
 }
 let state: BuilderState = { seed: "kwame", ...named("kwame") };
 const builderSeed = $<HTMLInputElement>("#builder-seed");
@@ -254,7 +261,7 @@ const builderCanvas = $<HTMLCanvasElement>("#builder-canvas");
 const dlAlt = $("#dl-glb");
 
 function builderParams(): AvatarParams {
-  const { seed, transparent: _, look: __, ...options } = state;
+  const { seed, transparent: _, look: __, body: ___, ...options } = state;
   return generateAvatar(seed || "zuri", options);
 }
 
@@ -272,9 +279,11 @@ function updateBuilder(immediate = false) {
   dlAlt.textContent = t(dlAlt.dataset.i18n as Key);
   clearTimeout(builderTimer);
   if (flat) builderFlat.innerHTML = flatSVG();
-  else builderTimer = window.setTimeout(() => builder.show(params, state.look === "toon" ? "toon" : "soft"), immediate ? 0 : 250);
+  else builderTimer = window.setTimeout(() => builder.show(params, builderStyle(), state.body ?? "bust"), immediate ? 0 : 250);
   syncControls();
 }
+
+const builderStyle = (): AvatarStyle => (state.look === "toon" || state.look === "real" ? state.look : "soft");
 
 function openBuilder(next: BuilderState) {
   state = next;
@@ -398,7 +407,7 @@ function wardrobe() {
   let drawnFor = "";
   const render = () => {
     for (const b of tabs.querySelectorAll<HTMLButtonElement>("button")) b.setAttribute("aria-selected", String(b.dataset.cat === cat));
-    const { seed, transparent: _, look: __, outfit: ___, ...rest } = state;
+    const { seed, transparent: _, look: __, outfit: ___, body: ____, bottom: _b, shoes: _s, bottomColor: _c, ...rest } = state;
     // Thumbnails depend on the person, not on the chosen garment, so only redraw when the person changes.
     const key = JSON.stringify([seed, rest, cat]);
     if (key !== drawnFor) {
@@ -425,7 +434,12 @@ function wardrobe() {
 function buildControls() {
   const root = $("#controls");
   for (const c of controls.splice(0)) c.el.remove();
-  segmented("builder.look", "look", () => [{ value: undefined, label: t("opt.3d") }, { value: "toon", label: t("opt.toon") }, { value: "flat", label: t("opt.flat") }], true);
+  segmented("builder.look", "look", () => [{ value: undefined, label: t("opt.3d") }, { value: "toon", label: t("opt.toon") }, { value: "real", label: t("opt.real") }, { value: "flat", label: t("opt.flat") }], true);
+  // Full bodies are 3D only; their clothing controls only show when there's a full body to dress.
+  const flatOnly = () => state.look === "flat";
+  const fullOnly = () => state.look !== "flat" && state.body === "full";
+  segmented("builder.body", "body", () => [{ value: undefined, label: t("opt.bust") }, { value: "full", label: t("opt.full") }], true);
+  showWhen(() => !flatOnly());
   segmented("builder.style", "presentation", () => [auto(), { value: "feminine", label: t("opt.feminine") }, { value: "masculine", label: t("opt.masculine") }]);
   segmented("builder.faceShape", "faceShape", () => [auto(), ...FACE_SHAPE_LIST.map((f) => ({ value: f, label: t(`shape.${f}` as Key) }))], true);
   segmented("builder.glasses", "glasses", () => [auto(), { value: "none", label: t("opt.none") }, { value: "round", label: t("opt.round") }, { value: "square", label: t("opt.square") }]);
@@ -449,6 +463,17 @@ function buildControls() {
     (v) => (state.accentColor = v),
     () => state.accentColor,
   );
+  dropdown("builder.bottom", "bottom", () => [auto(), ...BOTTOM_LIST.map((b) => ({ value: b, label: t(`bottom.${b}` as Key) }))]);
+  showWhen(fullOnly);
+  dropdown("builder.shoes", "shoes", () => [auto(), ...SHOES_LIST.map((b) => ({ value: b, label: t(`shoes.${b}` as Key) }))]);
+  showWhen(fullOnly);
+  swatches(
+    "builder.bottomColor",
+    () => [{ value: undefined, label: t("opt.auto"), cls: "auto" }, ...BOTTOM_COLORS.map((c) => ({ value: c, color: c, label: c }))],
+    (v) => (state.bottomColor = v),
+    () => state.bottomColor,
+  );
+  showWhen(fullOnly);
   segmented("builder.accessory", "accessory", () => ACCESSORY_LIST.map((a) => ({ value: a === "none" ? undefined : a, label: t(`acc.${a}` as Key) })), true);
   dropdown("builder.facial", "facialHair", () => [
     auto(), { value: "none", label: t("opt.none") },
@@ -472,7 +497,7 @@ function buildControls() {
   reset.className = "field wide";
   reset.innerHTML = `<div><button type="button" class="tertiary sm">${t("builder.reset")}</button></div>`;
   reset.querySelector("button")!.addEventListener("click", () => {
-    state = { seed: state.seed, look: state.look, ...named(state.seed) };
+    state = { seed: state.seed, look: state.look, body: state.body, ...named(state.seed) };
     updateBuilder();
   });
   controls.push({ el: reset, sync: () => {} });
@@ -483,10 +508,24 @@ function syncControls() {
   for (const c of controls) c.sync();
 }
 
+/** Show the most recently added control only while `when` holds. */
+function showWhen(when: () => boolean) {
+  const c = controls[controls.length - 1]!;
+  const sync = c.sync;
+  c.sync = () => {
+    c.el.hidden = !when();
+    sync();
+  };
+}
+
+/** Trouser and skirt colors offered in the builder. */
+const BOTTOM_COLORS = ["#1f2430", "#2a3346", "#3a3a3a", "#5b6470", "#c9b48f", "#4a5a3a", "#6b4a35", "#e9e4d8", "#3d6894", "#8a2f45"];
+
 function builderCode(): string {
-  const { seed, transparent, look, ...options } = state;
+  const { seed, transparent, look, body, ...options } = state;
   const opts: [string, unknown][] = Object.entries(options).filter(([, v]) => v !== undefined);
-  if (look === "toon") opts.unshift(["style", "toon"]);
+  if (body === "full" && look !== "flat") opts.unshift(["body", "full"]);
+  if (look === "toon" || look === "real") opts.unshift(["style", look]);
   if (look === "flat") {
     const all = [...opts, ["size", 512], ...(transparent ? [["transparent", true]] : [])];
     return `import { createFlatAvatar } from "@brightkumedzro/zuri-avatar/flat";
@@ -497,11 +536,13 @@ const svg = createFlatAvatar(${JSON.stringify(seed)}, { ${all.map(([k, v]) => `$
   return `import { AvatarFactory, snapshotAvatar } from "@brightkumedzro/zuri-avatar";
 
 const avatar = await new AvatarFactory().create(${JSON.stringify(seed)}${args});
-const png = snapshotAvatar(avatar, { size: 512${transparent ? ", transparent: true" : ""} });`;
+const png = snapshotAvatar(avatar, { size: 512${body === "full" ? ", height: 768" : ""}${transparent ? ", transparent: true" : ""} });`;
 }
 
 $("#dl-png").addEventListener("click", async () => {
-  const url = state.look === "flat" ? await rasterizeSVG(flatSVG(1024), { size: 1024 }) : builder.snapshot(1024, !!state.transparent);
+  // Full bodies download as a portrait image.
+  const full = state.body === "full";
+  const url = state.look === "flat" ? await rasterizeSVG(flatSVG(1024), { size: 1024 }) : builder.snapshot(full ? 768 : 1024, !!state.transparent, full ? 1152 : undefined);
   if (url) download(url, `${slug(state.seed)}.png`);
 });
 dlAlt.addEventListener("click", async () => {
@@ -594,11 +635,18 @@ for (const name of Object.keys(SNIPPETS)) {
 $("#copy-snippet").addEventListener("click", (e) => copy(code.textContent ?? "", e.currentTarget as HTMLElement));
 
 let toonRequest = 0;
+/** Render the hero's person into the Toon, Realistic and Full body cards. */
 async function renderToonCard() {
   const id = ++toonRequest, seed = heroSeed;
-  const avatar = await factory.create(seed, { ...named(seed), style: "toon", quality: 0.8 });
-  if (id === toonRequest) $<HTMLImageElement>("#style-toon").src = snapshotAvatar(avatar, { size: 512, transparent: true });
-  disposeAvatar(avatar);
+  const cards: [string, AvatarStyle, BodyMode][] = [["#style-toon", "toon", "bust"], ["#style-real", "real", "bust"], ["#style-full", "soft", "full"]];
+  // Meshed in parallel on the worker pool; each card fills in when its avatar is ready.
+  await Promise.all(
+    cards.map(async ([sel, style, body]) => {
+      const avatar = await factory.create(seed, { ...named(seed), style, body, quality: 0.8 });
+      if (id === toonRequest) $<HTMLImageElement>(sel).src = snapshotAvatar(avatar, { size: 512, transparent: true });
+      disposeAvatar(avatar);
+    }),
+  );
 }
 
 function updatePreviews(avatar: Avatar) {

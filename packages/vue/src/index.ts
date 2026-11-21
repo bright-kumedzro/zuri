@@ -11,6 +11,8 @@ import {
   generateAvatar,
   mountAvatar,
   type Accessory,
+  type Bottom,
+  type Shoes,
   type AvatarOptions,
   type Expression,
   type FaceShape,
@@ -36,7 +38,12 @@ export const Avatar = defineComponent({
     seed: { type: String, required: true },
     /** Displayed size in CSS pixels (the image renders at 2x). */
     size: { type: Number, default: 64 },
-    look: { type: String as PropType<"3d" | "toon" | "flat">, default: "3d" },
+    look: { type: String as PropType<"3d" | "toon" | "real" | "flat">, default: "3d" },
+    /** "full" shows the whole figure, standing (3D looks only). */
+    body: opt<"bust" | "full">(),
+    bottom: opt<Bottom>(),
+    bottomColor: opt<string>(),
+    shoes: opt<Shoes>(),
     /** A live, animated 3D canvas (drag to rotate) instead of an image. */
     live: { type: Boolean, default: false },
     shape: { type: String as PropType<"circle" | "rounded" | "square">, default: "circle" },
@@ -60,7 +67,7 @@ export const Avatar = defineComponent({
       const { seed: _s, size: _z, look: _l, live: _v, shape: _h, transparent: _t, alt: _a, ...rest } = props;
       return Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)) as AvatarOptions;
     });
-    const style = computed(() => (props.look === "toon" ? "toon" : "soft"));
+    const style = computed(() => (props.look === "toon" || props.look === "real" ? props.look : "soft"));
     const flatSrc = computed(() =>
       props.look === "flat" ? flatAvatarDataURL(createFlatAvatar(props.seed, { ...traits.value, size: props.size * 2, transparent: props.transparent, shape: props.shape })) : "",
     );

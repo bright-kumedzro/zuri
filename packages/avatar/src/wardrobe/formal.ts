@@ -24,11 +24,15 @@ function shirtLayer(k: Kit) {
 function necktie(k: Kit, layer: SDF): SDF {
   const fz = k.frontZ(layer, k.yF + 0.02);
   const knotY = k.yF - 0.07, knotZ = fz(knotY) + 0.06;
+  // On a full figure the tie ends in a point at the belt; on a bust it runs out of frame.
+  const f = k.rig.figure;
+  const tip = k.full && f ? f.y.hip + 0.5 * (f.y.waist - f.y.hip) : -Infinity;
   return (x, y, z) => {
     const knot = ellipsoid(x, y - knotY, z - knotZ, 0.085 - 0.25 * Math.max(0, knotY - y), 0.085, 0.06);
     if (y > knotY + 0.02) return knot;
-    const w = 0.075 + (knotY - y) * 0.09;
-    const blade = Math.max(Math.abs(x) - w, Math.abs(z - fz(y) - 0.04) - 0.028, y - knotY + 0.04);
+    const w = Math.min(0.075 + (knotY - y) * 0.09, 0.16);
+    let blade = Math.max(Math.abs(x) - w, Math.abs(z - fz(y) - 0.04) - 0.028, y - knotY + 0.04);
+    if (tip > -Infinity) blade = Math.max(blade, tip - y + Math.abs(x) * 0.9 - 0.12);
     return smin(knot, blade, 0.04);
   };
 }

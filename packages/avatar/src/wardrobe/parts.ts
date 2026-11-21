@@ -36,7 +36,7 @@ export function placket(k: Kit, layer: SDF, top: number, halfWidth = 0.035): SDF
 /** Buttons at x, every `step` from `top` down. */
 export function buttonRow(k: Kit, layer: SDF, x: number, top: number, step: number, r = 0.028): SDF {
   const parts: SDF[] = [];
-  for (let y = top; y > k.bottom + 0.04; y -= step) parts.push(k.button(layer, x, y, r));
+  for (let y = top; y > k.hem + 0.04; y -= step) parts.push(k.button(layer, x, y, r));
   return (px, py, pz) => {
     let d = Infinity;
     for (const b of parts) d = Math.min(d, b(px, py, pz));

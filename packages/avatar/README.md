@@ -37,6 +37,23 @@ The same person with an animated-film look: big expressive eyes, sculpted glossy
 const avatar = await zuri.create("ada@example.com", { style: "toon" });
 ```
 
+## Realistic 3D
+
+Realistic proportions, light-scattering skin, detailed eyes and strand-textured hair, still generated from the seed.
+
+```ts
+const avatar = await zuri.create("ada@example.com", { style: "real" });
+```
+
+## Full body
+
+Any 3D style, head to toe: tops from the wardrobe, trousers, jeans, shorts or a skirt, and shoes.
+
+```ts
+const avatar = await zuri.create("ada@example.com", { body: "full", bottom: "jeans", shoes: "sneakers" });
+const png = snapshotAvatar(avatar, { size: 512, height: 768 }); // framed head to toe
+```
+
 ## Flat 2D
 
 ```ts

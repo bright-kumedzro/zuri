@@ -41,6 +41,8 @@
           <a href="#threejs">In a three.js scene</a>
           <a href="#customise">Customising traits</a>
           <a href="#toon">Toon 3D</a>
+          <a href="#realistic">Realistic 3D</a>
+          <a href="#full-body">Full body</a>
           <a href="#wardrobe">Wardrobe</a>
           <a href="#glb">Exporting .glb</a>
           <a href="#flat">Flat 2D avatars</a>
@@ -74,12 +76,14 @@
               string always gives the same face, so there is nothing to upload, store or sync. Everything is generated
               from code in the browser with <a href="https://threejs.org" target="_blank" rel="noreferrer">three.js</a>.
             </p>
-            <p>There are three styles, and the same seed gives the same person in all of them:</p>
+            <p>There are four styles, and the same seed gives the same person in all of them:</p>
             <ul>
+              <li><b>Realistic 3D</b>: true human proportions, light-scattering skin, detailed eyes and strand-textured hair. Same outputs as 3D. See <a href="#realistic">Realistic 3D</a>.</li>
               <li><b>Toon 3D</b>: an animated-film look with big expressive eyes and sculpted, glossy hair. Same outputs as 3D. See <a href="#toon">Toon 3D</a>.</li>
               <li><b>3D</b>: live in a canvas (it blinks, sways and can be rotated), as a PNG/WebP/JPEG image, or as a <code>.glb</code> model for Blender, Unity and AR.</li>
               <li><b>Flat 2D</b>: a vector illustration as a small SVG string. It needs no WebGL, so it also works on servers, in emails and in native apps. See <a href="#flat">Flat 2D avatars</a>.</li>
             </ul>
+            <p>Every 3D style comes as head and shoulders (the default) or as a <a href="#full-body">full body</a>.</p>
             <p>Full-body characters and realistic digital humans are planned.</p>
             <p class="note">Not a developer? Use the <a href="/#builder">builder</a> to design a face and download it as a PNG or .glb, no code needed.</p>
           </section>
@@ -227,6 +231,49 @@ img.src = snapshotAvatar(avatar, { size: <span class="s">256</span> });</code></
             <p><code>createAvatar</code> and <code>renderAvatarImage</code> accept <code>style</code> too.</p>
           </section>
 
+          <section id="realistic">
+            <h3>Realistic 3D</h3>
+            <p>
+              Pass <code>style: "real"</code> for realistic proportions: a longer face with
+              eyes at the middle of the head, real-sized eyes set under the lids, nostrils, cheekbones, a longer neck and an adult
+              body about 7.3 heads tall. Skin is lit so light wraps softly past the shadow line with a warm falloff (the way it
+              scatters through real skin), with fine pore relief, tone variation across the face, baked contact shadows,
+              hair-by-hair brows, individual lashes and strand-textured hair, under a more directional studio light.
+            </p>
+            <pre><code><span class="k">const</span> avatar = <span class="k">await</span> zuri.create(user.id, { style: <span class="s">"real"</span> });
+img.src = snapshotAvatar(avatar, { size: <span class="s">512</span> });</code></pre>
+            <p>
+              It's still generated from the seed, in the browser, with no photos involved: the same seed is the same person in
+              every style. Realistic avatars take a little longer to build than the soft style (about two to four seconds on a
+              worker), so build them on <code>AvatarFactory</code> rather than the main thread.
+            </p>
+          </section>
+
+          <section id="full-body">
+            <h3>Full body</h3>
+            <p>
+              Add <code>body: "full"</code> to any 3D style for the whole figure, standing: arms, hands, legs, the top from the
+              <a href="#wardrobe">wardrobe</a> (with sleeves and hems to suit, and robes such as the kaftan and agbada reaching the
+              ankles), trousers, jeans, shorts or a skirt, and shoes. Soft and toon bodies are stylized and chunky; realistic bodies
+              have real proportions. Height and build vary with the seed.
+            </p>
+            <pre><code><span class="k">const</span> avatar = <span class="k">await</span> zuri.create(user.id, { body: <span class="s">"full"</span>, bottom: <span class="s">"jeans"</span>, shoes: <span class="s">"sneakers"</span> });
+<span class="c">// A portrait image, framed head to toe</span>
+img.src = snapshotAvatar(avatar, { size: <span class="s">512</span>, height: <span class="s">768</span> });</code></pre>
+            <table>
+              <tr><th>Option</th><th>Values</th></tr>
+              <tr><td><code>body</code></td><td><code>"bust"</code> (default) or <code>"full"</code></td></tr>
+              <tr><td><code>bottom</code></td><td><code>"trousers"</code>, <code>"jeans"</code>, <code>"shorts"</code>, <code>"skirt"</code></td></tr>
+              <tr><td><code>bottomColor</code></td><td>Any hex colour (suits get matching trousers by default)</td></tr>
+              <tr><td><code>shoes</code></td><td><code>"sneakers"</code>, <code>"dress"</code>, <code>"boots"</code></td></tr>
+            </table>
+            <p>
+              Full-body avatars frame head to toe by default; pass <code>framing: "bust"</code> or <code>"head"</code> to crop
+              them. They turn gently on the spot when animated and stand on a soft contact shadow. Flat avatars are head and
+              shoulders only.
+            </p>
+          </section>
+
           <section id="wardrobe">
             <h3>Wardrobe</h3>
             <p>
@@ -302,7 +349,7 @@ app.get(<span class="s">"/avatars/:id.svg"</span>, (req, res) =&gt; {
             <h3>React, Vue, Svelte and others</h3>
             <p>
               There are ready-made <code>&lt;Avatar&gt;</code> components for React, Vue and Svelte. They take the same props,
-              work with server rendering, and share one worker pool per page. Flat avatars render on the server; 3D and toon
+              work with server rendering, and share one worker pool per page. Flat avatars render on the server; 3D, toon and realistic
               avatars show a placeholder in the avatar's background color and fill in in the browser, so hydration always
               matches. Each one was tested in a fresh app: Next.js 16 (React 19), Nuxt 4 and SvelteKit 3 (Svelte 5).
             </p>
@@ -310,7 +357,8 @@ app.get(<span class="s">"/avatars/:id.svg"</span>, (req, res) =&gt; {
               <tr><th>Prop</th><th>Default</th><th>Description</th></tr>
               <tr><td><code>seed</code></td><td>required</td><td>Any string; the same seed is always the same face.</td></tr>
               <tr><td><code>size</code></td><td><code>64</code></td><td>Displayed size in CSS pixels. Images render at 2x for sharp screens.</td></tr>
-              <tr><td><code>look</code></td><td><code>"3d"</code></td><td><code>"3d"</code>, <code>"toon"</code> or <code>"flat"</code>.</td></tr>
+              <tr><td><code>look</code></td><td><code>"3d"</code></td><td><code>"3d"</code>, <code>"toon"</code>, <code>"real"</code> or <code>"flat"</code>.</td></tr>
+              <tr><td><code>body</code></td><td><code>"bust"</code></td><td><code>"full"</code> for the whole figure (3D looks only).</td></tr>
               <tr><td><code>live</code></td><td><code>false</code></td><td>An animated 3D canvas (drag to rotate) instead of an image.</td></tr>
               <tr><td><code>shape</code></td><td><code>"circle"</code></td><td><code>"circle"</code>, <code>"rounded"</code> or <code>"square"</code>.</td></tr>
               <tr><td><code>transparent</code>, <code>alt</code></td><td></td><td>No background color; alt text.</td></tr>
@@ -434,8 +482,9 @@ live.dispose();</code></pre>
             <p>Renders the avatar to a data URL. The avatar is not modified or disposed.</p>
             <table>
               <tr><th>Option</th><th>Default</th><th>Description</th></tr>
-              <tr><td><code>size</code></td><td><code>256</code></td><td>Width and height in pixels.</td></tr>
-              <tr><td><code>framing</code></td><td><code>"bust"</code></td><td><code>"head"</code> or <code>"bust"</code>.</td></tr>
+              <tr><td><code>size</code></td><td><code>256</code></td><td>Width (and height, unless <code>height</code> is set) in pixels.</td></tr>
+              <tr><td><code>height</code></td><td><code>size</code></td><td>Height in pixels, for portrait images such as full bodies.</td></tr>
+              <tr><td><code>framing</code></td><td><code>"full"</code> for full bodies, otherwise <code>"bust"</code></td><td><code>"head"</code>, <code>"bust"</code> or <code>"full"</code>.</td></tr>
               <tr><td><code>transparent</code></td><td><code>false</code></td><td>Drop the background colour.</td></tr>
               <tr><td><code>type</code></td><td><code>"image/png"</code></td><td><code>"image/png"</code>, <code>"image/webp"</code> or <code>"image/jpeg"</code>.</td></tr>
               <tr><td><code>quality</code></td><td>browser default</td><td>0 to 1, for WebP and JPEG.</td></tr>
@@ -481,7 +530,9 @@ generateAvatar(<span class="s">"ada"</span>).hair.style;              <span clas
               <tr><td><code>facialHair</code></td><td><code>"none"</code>, <code>"stubble"</code>, <code>"mustache"</code>, <code>"goatee"</code>, <code>"beard"</code></td></tr>
               <tr><td><code>background</code></td><td>Any hex colour</td></tr>
               <tr><td><code>quality</code></td><td>Mesh detail, default <code>1</code>. <code>0.75</code> is faster for thumbnails.</td></tr>
-              <tr><td><code>style</code></td><td><code>"soft"</code> (default) or <code>"toon"</code>. 3D only; see <a href="#toon">Toon 3D</a>.</td></tr>
+              <tr><td><code>style</code></td><td><code>"soft"</code> (default), <code>"toon"</code> or <code>"real"</code>. 3D only; see <a href="#toon">Toon 3D</a> and <a href="#realistic">Realistic 3D</a>.</td></tr>
+              <tr><td><code>body</code></td><td><code>"bust"</code> (default) or <code>"full"</code>. 3D only; see <a href="#full-body">Full body</a>.</td></tr>
+              <tr><td><code>bottom</code>, <code>bottomColor</code>, <code>shoes</code></td><td>What a full body wears below the waist; see <a href="#full-body">Full body</a>.</td></tr>
             </table>
           </section>
 
@@ -493,6 +544,8 @@ generateAvatar(<span class="s">"ada"</span>).hair.style;              <span clas
               <tr><td><code>userData.params</code></td><td>The <code>AvatarParams</code> it was built from.</td></tr>
               <tr><td><code>userData.tick(t)</code></td><td>Advance the idle animation to time <code>t</code> in seconds.</td></tr>
               <tr><td><code>userData.top</code></td><td>The y position of the top of the hair, for framing.</td></tr>
+              <tr><td><code>userData.bottom</code></td><td>The y position of the bottom of the figure: the floor for full bodies.</td></tr>
+              <tr><td><code>userData.style</code>, <code>userData.body</code></td><td>The style and body it was built with.</td></tr>
             </table>
             <p>Free it with <code>disposeAvatar(avatar)</code> when you're done.</p>
           </section>
@@ -536,6 +589,7 @@ mountAvatar(canvas: HTMLCanvasElement, seed: string, options?: AvatarOptions &am
               <tr><td><code>HAIR_STYLE_LIST</code></td><td>All 16 hairstyles</td></tr>
               <tr><td><code>OUTFIT_LIST</code>, <code>WARDROBE</code></td><td>All 22 garments; <code>WARDROBE</code> adds each one's category and default colors</td></tr>
               <tr><td><code>ACCESSORY_LIST</code></td><td>The accessories</td></tr>
+              <tr><td><code>BOTTOM_LIST</code>, <code>SHOES_LIST</code></td><td>Full-body bottoms and shoes</td></tr>
               <tr><td><code>EXPRESSION_LIST</code></td><td>All 7 expressions</td></tr>
               <tr><td><code>BACKGROUNDS</code></td><td>The 9 default background colours</td></tr>
               <tr><td><code>HAIR_COLORS</code>, <code>EYE_COLORS</code>, <code>CLOTH_COLORS</code></td><td>Named palettes</td></tr>

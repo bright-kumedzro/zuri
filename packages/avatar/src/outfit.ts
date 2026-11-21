@@ -3,7 +3,7 @@
 import type { AvatarParams } from "./params.ts";
 import { BODY_BOTTOM, SHOULDER_Y, type Rig } from "./head.ts";
 import type { Box } from "./mesher.ts";
-import { type SDF, capsule, ellipsoid, smax, smin, torus } from "./sdf.ts";
+import { type SDF, capsule, ellipsoid, smax, smin } from "./sdf.ts";
 import { GARMENTS, makeKit } from "./wardrobe/index.ts";
 import { scarf } from "./wardrobe/accessories.ts";
 
@@ -34,31 +34,14 @@ export function buildOutfit(p: AvatarParams, rig: Rig): OutfitShape {
 function buildTop(p: AvatarParams, rig: Rig): OutfitShape {
   const style = p.outfit.style;
   const garment = GARMENTS[style];
+  const k = makeKit(p, rig);
+  const box = rig.clothBox;
   if (garment) {
-    const g = garment.build(p, makeKit(p, rig));
-    return { sdf: g.sdf, region: g.region, extra: g.extra, main: g.main, cell: g.cell ?? 0.026, box: { min: [-1.85, BODY_BOTTOM - 0.06, -1.15], max: [1.85, SHOULDER_Y + 0.9, 1.05] } };
+    const g = garment.build(p, k);
+    return { sdf: g.sdf, region: g.region, extra: g.extra, main: g.main, cell: g.cell ?? 0.026, box };
   }
-  const nr = rig.neck.radius;
-  const nz = rig.neck.z;
-  const holeR = nr + 0.06;
-  const shell = (x: number, y: number, z: number) => rig.torso(x, y, z) - 0.055;
-  const neckHole = (x: number, y: number, z: number, r: number) =>
-    capsule(x, y, z, 0, SHOULDER_Y + 0.8, nz, 0, SHOULDER_Y - 0.45, nz + 0.05, r);
-
-  // Measure where the fabric meets the neck, front and back, so collars sit on the neckline.
-  const probe = (z: number) => {
-    for (let y = SHOULDER_Y + 0.6; y > SHOULDER_Y - 0.9; y -= 0.005) if (shell(0, y, z) < 0) return y;
-    return SHOULDER_Y;
-  };
-  const yF = probe(nz + holeR + 0.005), yB = probe(nz - holeR - 0.005);
-  const cy = (yF + yB) / 2;
-  const tilt = Math.atan2(yB - yF, 2 * holeR);
-  const ct = Math.cos(tilt), st = Math.sin(tilt);
-  /** Torus following the (tilted) neckline. */
-  const ring = (x: number, y: number, z: number, R: number, r: number, lift = 0) => {
-    const dy = y - cy - lift, dz = z - nz;
-    return torus(x, dy * ct + dz * st, dz * ct - dy * st, R, r);
-  };
+  const { nr, nz, holeR, yF, yB, ring, neckHole } = k;
+  const shell = (x: number, y: number, z: number) => k.shell(x, y, z);
 
   const vDepth = yF - (style === "blazer" ? 0.62 : 0.4);
   const vee = (x: number, y: number, z: number) => Math.max(Math.abs(x) - (y - vDepth) * 0.42, 0.05 - z);
@@ -71,6 +54,17 @@ function buildTop(p: AvatarParams, rig: Rig): OutfitShape {
   switch (style) {
     case "tank": {
       const top = yF - 0.16;
+      if (rig.figure) {
+        // On a figure, straps are bands of the fabric layer running over each shoulder.
+        const sx = nr + 0.1 * rig.figure.sx + 0.05;
+        sdf = (x, y, z) => {
+          const d = smax(shell(x, y, z), y - top + 0.05 * Math.cos(x * 3), 0.04);
+          const t = rig.figure!.clothTrunk(x, y, z);
+          const strap = smax(t - 0.075, Math.max(Math.abs(Math.abs(x) - sx - 0.04 * (top - y)) - 0.05, -(t - 0.02), top - 0.05 - y), 0.01);
+          return Math.min(d, strap);
+        };
+        break;
+      }
       sdf = (x, y, z) => {
         let d = smax(shell(x, y, z), y - top + 0.05 * Math.cos(x * 3), 0.04);
         const sx = Math.abs(x);
@@ -125,5 +119,8 @@ function buildTop(p: AvatarParams, rig: Rig): OutfitShape {
     }
   }
 
-  return { sdf, box: { min: [-1.75, BODY_BOTTOM - 0.06, -1.1], max: [1.75, yF + 0.6, 0.95] }, cell, region };
+  void yB;
+  // Bust boxes stay as they were; figure rigs take the rig's clothing bounds.
+  const ownBox: Box = rig.figure ? box : { min: [-1.75, BODY_BOTTOM - 0.06, -1.1], max: [1.75, yF + 0.6, 0.95] };
+  return { sdf, box: ownBox, cell, region };
 }

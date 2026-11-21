@@ -9,11 +9,14 @@ const q = new URLSearchParams(location.search);
 const seeds = (q.get("seeds") ?? "ada,kwame,amara,lin,sofia,tunde,maya,obi").split(",");
 const cols = Number(q.get("cols") ?? 4);
 const size = Number(q.get("size") ?? 320);
-const framing = (q.get("framing") ?? "bust") as Framing;
+// &body=full renders standing figures; tiles default to portrait then.
+const body = q.get("body") === "full" ? "full" : "bust";
+const tileH = Number(q.get("height") ?? (body === "full" ? Math.round(size * 1.6) : size));
+const framing = (q.get("framing") ?? undefined) as Framing | undefined;
 const quality = Number(q.get("quality") ?? 1);
 const baseOpts: AvatarOptions = {};
 const opts = baseOpts;
-for (const k of ["presentation", "expression", "hair", "outfit", "glasses", "facialHair", "accessory", "outfitColor", "accentColor", "faceShape"] as const) {
+for (const k of ["presentation", "expression", "hair", "outfit", "glasses", "facialHair", "accessory", "outfitColor", "accentColor", "faceShape", "bottom", "shoes", "bottomColor"] as const) {
   const v = q.get(k);
   if (v) (opts as Record<string, string>)[k] = v;
 }
@@ -21,7 +24,7 @@ if (q.get("skin")) opts.skin = Number(q.get("skin"));
 
 const sheet = document.createElement("canvas");
 sheet.width = cols * size;
-sheet.height = Math.ceil(seeds.length / cols) * size;
+sheet.height = Math.ceil(seeds.length / cols) * tileH;
 const ctx = sheet.getContext("2d")!;
 document.body.append(sheet);
 
@@ -52,18 +55,19 @@ await Promise.all(
     if (q.get("style") === "flat") {
       img.src = flatAvatarDataURL(createFlatAvatar(seed, { ...opts, size }));
     } else {
-      const avatar = await factory.create(seed, { ...opts, quality, style: q.get("style") === "toon" ? "toon" : "soft" });
-      img.src = snapshotAvatar(avatar, { size, framing });
+      const style = q.get("style") === "toon" ? "toon" : q.get("style") === "real" ? "real" : "soft";
+      const avatar = await factory.create(seed, { ...opts, quality, style, body });
+      img.src = snapshotAvatar(avatar, { size, height: tileH, framing });
       // ?export=dir also saves each render as dir/<seed>.webp through the receiver.
       const dir = q.get("export");
       if (dir) {
-        const webp = snapshotAvatar(avatar, { size, framing, type: "image/webp", quality: 0.86, transparent: q.has("transparent") });
+        const webp = snapshotAvatar(avatar, { size, height: tileH, framing, type: "image/webp", quality: 0.86, transparent: q.has("transparent") });
         await upload(`${dir}/${seed}.webp`, webp);
       }
       disposeAvatar(avatar);
     }
     await img.decode();
-    const x = (i % cols) * size, y = Math.floor(i / cols) * size;
+    const x = (i % cols) * size, y = Math.floor(i / cols) * tileH;
     ctx.drawImage(img, x, y);
     const p = generateAvatar(seed, opts);
     ctx.fillStyle = "rgba(0,0,0,0.55)";

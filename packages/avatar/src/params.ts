@@ -16,6 +16,9 @@ export type Glasses = "none" | "round" | "square";
 /** The underlying head shape; every face then varies around its archetype. */
 export type FaceShape = "oval" | "round" | "square" | "heart" | "long" | "diamond";
 export type Earrings = "none" | "studs" | "hoops";
+/** What a full-body avatar wears below the waist. */
+export type Bottom = "trousers" | "jeans" | "shorts" | "skirt";
+export type Shoes = "sneakers" | "dress" | "boots";
 
 export interface AvatarParams {
   seed: string;
@@ -64,6 +67,10 @@ export interface AvatarParams {
   outfit: { style: Outfit; color: string; accent: string; stripes: boolean };
   /** Worn on top of the outfit. "headtie" (a gele) covers the hair. */
   accessory: Accessory;
+  /** Body proportions, used by full-body avatars: height and build (slim < 1 < broad) scale the figure. */
+  figure: { height: number; build: number };
+  /** Below the waist, shown on full-body avatars. */
+  lower: { style: Bottom; color: string; shoes: Shoes; shoeColor: string };
   expression: Expression;
   background: string;
 }
@@ -80,6 +87,11 @@ export interface AvatarOptions {
   /** `#rrggbb` for trims, ties, prints and scarves. */
   accentColor?: string;
   accessory?: Accessory;
+  /** Full-body avatars: trousers, jeans, shorts or a skirt. */
+  bottom?: Bottom;
+  /** `#rrggbb` for the trousers, jeans, shorts or skirt. */
+  bottomColor?: string;
+  shoes?: Shoes;
   /** Head shape; by default it comes from the seed. */
   faceShape?: FaceShape;
   glasses?: Glasses;
@@ -165,6 +177,8 @@ export const HAIR_STYLE_LIST = [
   "none", "buzz", "crop", "fade", "hightop", "afro", "puffs", "bun", "locs",
   "braids", "cornrows", "long", "bob", "ponytail", "curly", "headwrap",
 ] as const satisfies readonly HairStyle[];
+export const BOTTOM_LIST = ["trousers", "jeans", "shorts", "skirt"] as const satisfies readonly Bottom[];
+export const SHOES_LIST = ["sneakers", "dress", "boots"] as const satisfies readonly Shoes[];
 export const EXPRESSION_LIST = ["neutral", "smile", "grin", "laugh", "surprised", "wink", "smirk"] as const satisfies readonly Expression[];
 /** Every garment in the wardrobe, original tops first. */
 export const OUTFIT_LIST = WARDROBE.map((g) => g.id) as readonly Outfit[];
@@ -203,6 +217,9 @@ function validOptions(o: AvatarOptions): AvatarOptions {
     outfitColor: isHexColor(o.outfitColor) ? o.outfitColor : undefined,
     accentColor: isHexColor(o.accentColor) ? o.accentColor : undefined,
     accessory: oneOf(ACCESSORY_LIST, o.accessory),
+    bottom: oneOf(BOTTOM_LIST, o.bottom),
+    bottomColor: isHexColor(o.bottomColor) ? o.bottomColor : undefined,
+    shoes: oneOf(SHOES_LIST, o.shoes),
     faceShape: oneOf(FACE_SHAPE_LIST, o.faceShape),
     glasses: oneOf(["none", "round", "square"], o.glasses),
     facialHair: oneOf(["none", "stubble", "mustache", "goatee", "beard"], o.facialHair),
@@ -396,9 +413,36 @@ export function generateAvatar(seed: string, rawOptions: AvatarOptions = {}): Av
       stripes: style.next() < 0.15,
     },
     accessory: options.accessory ?? "none",
+    figure: { height: 1, build: 1 },
+    lower: { style: "trousers", color: "#1f2430", shoes: "sneakers", shoeColor: "#f4f1ea" },
     expression: options.expression ?? mood.weighted(EXPRESSIONS),
     background: options.background ?? mood.pick(BACKGROUNDS),
   };
   anatomy(params, root.fork("anatomy"), options.faceShape);
+  figure(params, root.fork("figure"), options);
   return params;
+}
+
+/** Trouser and skirt colors: denim, neutrals and a few darks, so they sit well under any top. */
+const LOWER_COLORS = ["#1f2430", "#2a3346", "#3a3a3a", "#5b6470", "#c9b48f", "#4a5a3a", "#6b4a35", "#e9e4d8", "#2c4a6e"] as const;
+const DENIM = ["#3d6894", "#2c4a6e", "#5a7fa8", "#1f2c3d"] as const;
+
+/** Body and lower-half clothing, from their own stream so faces, hair and tops are unaffected. */
+function figure(p: AvatarParams, rng: Random, o: AvatarOptions) {
+  const fem = p.presentation === "feminine";
+  p.figure = {
+    height: clamp(rng.gaussian(fem ? 0.955 : 1.04, 0.025), 0.9, 1.1),
+    build: clamp(rng.gaussian(1, 0.07), 0.86, 1.18),
+  };
+  const style = o.bottom ?? rng.weighted<Bottom>(fem ? [["trousers", 3], ["jeans", 3], ["skirt", 2.5], ["shorts", 0.7]] : [["trousers", 4], ["jeans", 4], ["shorts", 0.8]]);
+  // Formal tops get dress shoes and dark trousers more often; work and casual get sneakers.
+  const formal = ["suit", "blazer", "bowtie", "agbada", "kaftan"].includes(p.outfit.style);
+  const shoes = o.shoes ?? rng.weighted<Shoes>(formal ? [["dress", 5], ["boots", 1], ["sneakers", 1]] : [["sneakers", 5], ["boots", 1.5], ["dress", 1]]);
+  let color = o.bottomColor ?? (style === "jeans" ? rng.pick(DENIM) : rng.pick(LOWER_COLORS));
+  // Matching suit trousers.
+  if (!o.bottomColor && p.outfit.style === "suit") color = darken(p.outfit.color, 0.62);
+  // Never the exact color of the top, so the outfit doesn't read as a onesie.
+  if (!o.bottomColor && color === p.outfit.color) color = darken(color, 0.7);
+  const shoeColor = shoes === "dress" ? rng.pick(["#1a1716", "#3b2418", "#5a3420"]) : shoes === "boots" ? rng.pick(["#5a3a22", "#1a1716", "#7a5a3a"]) : rng.pick(["#f4f1ea", "#f4f1ea", "#1f2430", "#c8452f", "#2f5d8a"]);
+  p.lower = { style, color, shoes, shoeColor };
 }

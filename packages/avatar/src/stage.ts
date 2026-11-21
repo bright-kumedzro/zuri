@@ -7,7 +7,8 @@ import type { AvatarStyle } from "./head.ts";
 import { generateAvatar, type AvatarOptions } from "./params.ts";
 import { BODY_BOTTOM } from "./head.ts";
 
-export type Framing = "head" | "bust";
+/** "head" crops to the face, "bust" to head and shoulders, "full" shows a full-body avatar head to toe. */
+export type Framing = "head" | "bust" | "full";
 
 export interface StageOptions {
   canvas?: HTMLCanvasElement;
@@ -23,8 +24,11 @@ export class AvatarStage {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(20, 1, 0.1, 100);
   avatar: Avatar | null = null;
-  framing: Framing = "bust";
+  /** Unset: full-body avatars frame "full", everything else "bust". */
+  framing: Framing | undefined = undefined;
   private readonly transparent: boolean;
+  /** Direction the key light comes from; realistic portraits light more from the side. */
+  private keyDir = new THREE.Vector3(-2.5, 3.2, 5);
   private readonly lights: { hemi: THREE.HemisphereLight; key: THREE.DirectionalLight; fill: THREE.DirectionalLight; rim: THREE.DirectionalLight };
 
   constructor(options: StageOptions = {}) {
@@ -62,21 +66,27 @@ export class AvatarStage {
     fill.position.set(4, 0.5, 3);
     const rim = new THREE.DirectionalLight(0xffffff, 1.6);
     rim.position.set(2.5, 3, -4);
-    this.scene.add(key, fill, rim);
+    this.scene.add(key, fill, rim, key.target);
     this.lights = { hemi, key, fill, rim };
   }
 
-  /** Studio lighting per style: toon gets a warmer key, a cooler fill, a stronger rim and softer shadows. */
+  /**
+   * Studio lighting per style: toon gets a warmer key, a cooler fill, a stronger rim and softer shadows; realistic
+   * gets a softer, more directional key with more light from the environment, like a photo studio.
+   */
   light(style: AvatarStyle) {
     const { hemi, key, fill, rim } = this.lights;
-    const toon = style === "toon";
-    hemi.intensity = toon ? 1.1 : 1.0;
-    key.color.set(toon ? 0xffe9d6 : 0xfff0e4);
-    key.intensity = toon ? 2.5 : 2.3;
-    key.shadow.radius = toon ? 9 : 4;
-    fill.color.set(toon ? 0xd8e4ff : 0xe6eeff);
-    fill.intensity = toon ? 0.85 : 0.7;
-    rim.intensity = toon ? 2.4 : 1.6;
+    const toon = style === "toon", real = style === "real";
+    hemi.intensity = toon ? 1.1 : real ? 0.42 : 1.0;
+    key.color.set(toon ? 0xffe9d6 : real ? 0xfff2e6 : 0xfff0e4);
+    key.intensity = toon ? 2.5 : real ? 3.3 : 2.3;
+    this.keyDir.set(real ? -4 : -2.5, real ? 3.4 : 3.2, real ? 3.6 : 5);
+    key.shadow.radius = toon ? 9 : real ? 6 : 4;
+    fill.color.set(toon ? 0xd8e4ff : real ? 0xdde6f5 : 0xe6eeff);
+    fill.intensity = toon ? 0.85 : real ? 0.32 : 0.7;
+    rim.intensity = toon ? 2.4 : real ? 2.2 : 1.6;
+    this.scene.environmentIntensity = real ? 0.6 : 0.45;
+    this.renderer.toneMappingExposure = real ? 1.05 : 1.15;
   }
 
   setSize(width: number, height: number) {
@@ -98,18 +108,36 @@ export class AvatarStage {
     this.frame(this.framing);
   }
 
-  frame(framing: Framing) {
+  frame(framing?: Framing) {
     this.framing = framing;
-    const top = (this.avatar?.userData.top ?? 1.3) + 0.12;
-    const bottom = framing === "head" ? -1.25 : BODY_BOTTOM + 0.08;
+    const a = this.avatar?.userData;
+    const mode = framing ?? (a?.body === "full" ? "full" : "bust");
+    const full = mode === "full" && a?.body === "full";
+    const top = (a?.top ?? 1.3) + 0.12;
+    const bottom = mode === "head" ? a?.headBottom ?? -1.25 : full ? a!.bottom - 0.3 : (a?.bustBottom ?? BODY_BOTTOM) + 0.08;
     const h = top - bottom;
     const fov = THREE.MathUtils.degToRad(this.camera.fov);
-    const fit = Math.max(h, (h * 0.92) / this.camera.aspect + (framing === "head" ? 0 : 0));
-    const dist = fit / 2 / Math.tan(fov / 2) + 1.2;
+    // Busts fit their height; a full figure fits whichever of its height or width is tighter.
+    const fit = full ? Math.max(h, (a!.halfWidth * 2.6) / this.camera.aspect) : Math.max(h, (h * 0.92) / this.camera.aspect);
+    const dist = fit / 2 / Math.tan(fov / 2) + (full ? 1.6 : 1.2);
     const cy = (top + bottom) / 2;
-    this.camera.position.set(0, cy + 0.15, dist);
+    // A full figure is seen from about chest height, slightly above the middle.
+    this.camera.position.set(0, cy + (full ? h * 0.06 : 0.15), dist);
     this.camera.lookAt(0, cy, 0);
+    this.camera.far = dist + 40;
     this.camera.updateProjectionMatrix();
+    // Fit the key light's shadow to what's in view.
+    const { key } = this.lights;
+    const half = Math.max(3, h * 0.6);
+    key.target.position.set(0, cy, 0);
+    key.position.copy(this.keyDir).normalize().multiplyScalar(half * 3).add(key.target.position);
+    const cam = key.shadow.camera;
+    cam.left = cam.bottom = -half;
+    cam.right = cam.top = half;
+    cam.near = 0.1;
+    cam.far = half * 6;
+    cam.updateProjectionMatrix();
+    key.shadow.normalBias = 0.02 * Math.max(1, half / 3);
   }
 
   render(time?: number) {
@@ -124,7 +152,10 @@ export class AvatarStage {
 }
 
 export interface SnapshotOptions {
+  /** Width in pixels (and height, unless `height` is set). Default 256. */
   size?: number;
+  /** Height in pixels, for portrait images such as full bodies. Default: `size`. */
+  height?: number;
   framing?: Framing;
   transparent?: boolean;
   type?: "image/png" | "image/webp" | "image/jpeg";
@@ -150,8 +181,8 @@ export function snapshotAvatar(avatar: Avatar, options: SnapshotOptions = {}): s
   stage.light(avatar.userData.style);
   stage.scene.add(avatar);
   stage.scene.background = transparent ? null : new THREE.Color(avatar.userData.params.background);
-  stage.framing = options.framing ?? "bust";
-  stage.setSize(size, size);
+  stage.framing = options.framing;
+  stage.setSize(size, options.height ?? size);
   avatar.userData.tick(0);
   const rotation = avatar.rotation.clone();
   avatar.rotation.set(0, 0, 0);
@@ -165,7 +196,7 @@ export function snapshotAvatar(avatar: Avatar, options: SnapshotOptions = {}): s
 
 /** Build and render a seed on the main thread. Prefer AvatarFactory + snapshotAvatar for many images. */
 export function renderAvatarImage(seed: string, options: ImageOptions = {}): string {
-  const avatar = buildAvatar(generateAvatar(seed, options), { quality: options.quality ?? 0.8, style: options.style });
+  const avatar = buildAvatar(generateAvatar(seed, options), { quality: options.quality ?? 0.8, style: options.style, body: options.body });
   const url = snapshotAvatar(avatar, options);
   disposeAvatar(avatar);
   return url;

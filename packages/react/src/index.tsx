@@ -18,8 +18,10 @@ export interface AvatarProps extends AvatarOptions {
   /** Displayed size in CSS pixels (the image renders at 2x for sharp screens). Default 64. */
   size?: number;
   /** Default "3d". */
-  look?: "3d" | "toon" | "flat";
-  /** A live, animated 3D canvas (drag to rotate) instead of an image. 3D and toon only. */
+  look?: "3d" | "toon" | "real" | "flat";
+  /** "full" shows the whole figure, standing (3D looks only). Default "bust". */
+  body?: "bust" | "full";
+  /** A live, animated 3D canvas (drag to rotate) instead of an image. 3D looks only. */
   live?: boolean;
   /** Default "circle". */
   shape?: "circle" | "rounded" | "square";
@@ -52,7 +54,7 @@ export function Avatar(props: AvatarProps) {
     if (look === "flat" || live) return;
     let current = true;
     setSrc(undefined);
-    avatarImage(seed, { ...opts, style: look === "toon" ? "toon" : "soft", size: size * 2, transparent: true }).then((url) => current && setSrc(url));
+    avatarImage(seed, { ...opts, style: look === "toon" || look === "real" ? look : "soft", size: size * 2, transparent: true }).then((url) => current && setSrc(url));
     return () => {
       current = false;
     };
@@ -63,7 +65,7 @@ export function Avatar(props: AvatarProps) {
   const mounted = useRef<MountedAvatar | null>(null);
   useEffect(() => {
     if (!live || look === "flat" || !canvas.current) return;
-    mounted.current = mountAvatar(canvas.current, seed, { ...opts, style: look === "toon" ? "toon" : "soft", transparent: true });
+    mounted.current = mountAvatar(canvas.current, seed, { ...opts, style: look === "toon" || look === "real" ? look : "soft", transparent: true });
     return () => {
       mounted.current?.dispose();
       mounted.current = null;
@@ -71,7 +73,7 @@ export function Avatar(props: AvatarProps) {
     // Mount once per canvas; seed and option changes go through update() below.
   }, [live, look]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    mounted.current?.update(seed, { ...opts, style: look === "toon" ? "toon" : "soft", transparent: true });
+    mounted.current?.update(seed, { ...opts, style: look === "toon" || look === "real" ? look : "soft", transparent: true });
   }, [seed, opts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (look === "flat") return <img src={flatSrc} width={size} height={size} alt={alt} className={className} style={base} />;

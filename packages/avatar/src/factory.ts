@@ -3,7 +3,7 @@
 import { assembleAvatar, type Avatar } from "./build.ts";
 import { meshAvatar, type AvatarMeshes } from "./mesh.ts";
 import { generateAvatar, type AvatarOptions, type AvatarParams } from "./params.ts";
-import type { AvatarStyle } from "./head.ts";
+import type { AvatarStyle, BodyMode } from "./head.ts";
 import { spawnWorker } from "./spawn.ts";
 
 interface Pending {
@@ -12,6 +12,7 @@ interface Pending {
   params: AvatarParams;
   quality: number;
   style: AvatarStyle;
+  body: BodyMode;
 }
 
 export interface FactoryOptions {
@@ -45,7 +46,7 @@ export class AvatarFactory {
           if (job.slot !== slot) continue;
           this.pending.delete(id);
           try {
-            job.resolve(meshAvatar(job.params, job.quality, job.style));
+            job.resolve(meshAvatar(job.params, job.quality, job.style, job.body));
           } catch (err) {
             job.reject(err as Error);
           }
@@ -64,23 +65,25 @@ export class AvatarFactory {
   }
 
   /** Mesh the params (in a worker when available). */
-  mesh(params: AvatarParams, quality = 1, style: AvatarStyle = "soft"): Promise<AvatarMeshes> {
-    if (!this.pool.length) return Promise.resolve(meshAvatar(params, quality, style));
+  mesh(params: AvatarParams, quality = 1, style: AvatarStyle = "soft", body: BodyMode = "bust"): Promise<AvatarMeshes> {
+    if (!this.pool.length) return Promise.resolve(meshAvatar(params, quality, style, body));
     const slot = this.pool.reduce((a, b) => (b.load < a.load ? b : a));
     const id = this.nextId++;
     slot.load++;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, slot, params, quality, style });
-      slot.worker.postMessage({ id, params, quality, style });
+      this.pending.set(id, { resolve, reject, slot, params, quality, style, body });
+      slot.worker.postMessage({ id, params, quality, style, body });
     });
   }
 
-  async create(seed: string, options: AvatarOptions & { quality?: number; style?: AvatarStyle } = {}): Promise<Avatar> {
-    return this.build(generateAvatar(seed, options), options.quality, options.style);
+  async create(seed: string, options: AvatarOptions & { quality?: number; style?: AvatarStyle; body?: BodyMode } = {}): Promise<Avatar> {
+    return this.build(generateAvatar(seed, options), options.quality, options.style, options.body);
   }
 
-  async build(params: AvatarParams, quality = 1, style: AvatarStyle = "soft"): Promise<Avatar> {
-    return assembleAvatar(params, await this.mesh(params, quality, style === "toon" ? "toon" : "soft"));
+  async build(params: AvatarParams, quality = 1, style: AvatarStyle = "soft", body: BodyMode = "bust"): Promise<Avatar> {
+    // Unknown values fall back to the defaults rather than reaching the mesher.
+    const s: AvatarStyle = style === "toon" || style === "real" ? style : "soft";
+    return assembleAvatar(params, await this.mesh(params, quality, s, body === "full" ? "full" : "bust"));
   }
 
   dispose() {

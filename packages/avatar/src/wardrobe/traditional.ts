@@ -112,7 +112,7 @@ export const ankara: Garment = {
 export const agbada: Garment = {
   build: (p, k) => {
     // A wide, flowing robe: broader than the shoulders, with deep drapes.
-    const robe: SDF = (x, y, z) => k.rig.torso(x * 0.9, y + 0.04, z) - 0.12 - 0.03 * Math.sin(x * 5 + Math.sin(y * 3)) * Math.min(1, Math.abs(x));
+    const robe: SDF = (x, y, z) => k.shell(x * 0.9, y + 0.04, z, 0.12) - 0.03 * Math.sin(x * 5 + Math.sin(y * 3)) * Math.min(1, Math.abs(x));
     const tunic: SDF = (x, y, z) => smax(k.shell(x, y, z, 0.05), -k.neckHole(x, y, z, k.holeR - 0.01), 0.02);
     const neck = vOpening(k.yF - 0.42, 0.55, 0.12);
     const body: SDF = (x, y, z) => smax(smax(robe(x, y, z), -neck(x, y, z), 0.04), -k.neckHole(x, y, z, k.holeR + 0.1), 0.04);

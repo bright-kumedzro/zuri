@@ -12,8 +12,16 @@
   export let seed;
   /** Displayed size in CSS pixels (the image renders at 2x). */
   export let size = 64;
-  /** @type {"3d" | "toon" | "flat"} */
+  /** @type {"3d" | "toon" | "real" | "flat"} */
   export let look = "3d";
+  /** "full" shows the whole figure, standing (3D looks only). @type {"bust" | "full" | undefined} */
+  export let body = undefined;
+  /** @type {import("@brightkumedzro/zuri-avatar").Bottom | undefined} */
+  export let bottom = undefined;
+  /** @type {string | undefined} */
+  export let bottomColor = undefined;
+  /** @type {import("@brightkumedzro/zuri-avatar").Shoes | undefined} */
+  export let shoes = undefined;
   /** A live, animated 3D canvas (drag to rotate) instead of an image. */
   export let live = false;
   /** @type {"circle" | "rounded" | "square"} */
@@ -50,9 +58,9 @@
 
   /** @type {import("@brightkumedzro/zuri-avatar").AvatarOptions} */
   $: traits = Object.fromEntries(
-    Object.entries({ presentation, faceShape, skin, hair, outfit, outfitColor, accentColor, accessory, expression, glasses, facialHair, background }).filter(([, v]) => v !== undefined),
+    Object.entries({ presentation, faceShape, skin, hair, outfit, outfitColor, accentColor, accessory, expression, glasses, facialHair, background, body, bottom, bottomColor, shoes }).filter(([, v]) => v !== undefined),
   );
-  $: style3d = look === "toon" ? "toon" : "soft";
+  $: style3d = look === "toon" || look === "real" ? look : "soft";
   $: flatSrc = look === "flat" ? flatAvatarDataURL(createFlatAvatar(seed, { ...traits, size: size * 2, transparent, shape })) : "";
   $: bg = transparent ? "transparent" : generateAvatar(seed, traits).background;
 
@@ -62,7 +70,7 @@
   let src;
   let request = 0;
   $: if (browser && look !== "flat" && !live) render(seed, traits, size, style3d);
-  /** @param {string} s @param {object} t @param {number} z @param {"soft" | "toon"} st */
+  /** @param {string} s @param {object} t @param {number} z @param {"soft" | "toon" | "real"} st */
   function render(s, t, z, st) {
     const id = ++request;
     src = undefined;

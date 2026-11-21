@@ -6,7 +6,7 @@
 
 import { disposeAvatar, type Avatar } from "./build.ts";
 import { AvatarFactory } from "./factory.ts";
-import type { AvatarStyle } from "./head.ts";
+import type { AvatarStyle, BodyMode } from "./head.ts";
 import type { AvatarOptions } from "./params.ts";
 import { AvatarStage, snapshotAvatar, type Framing } from "./stage.ts";
 
@@ -15,9 +15,13 @@ let shared: AvatarFactory | null = null;
 export const sharedFactory = (): AvatarFactory => (shared ??= new AvatarFactory());
 
 export interface AvatarImageOptions extends AvatarOptions {
-  /** Pixel size of the (square) image. Default 128; render at 2x the displayed size for sharp results. */
+  /** Pixel width of the image (square unless `height` is set). Default 128; render at 2x the displayed size for sharp results. */
   size?: number;
+  /** Pixel height, for portrait images such as full bodies. */
+  height?: number;
   style?: AvatarStyle;
+  /** "bust" (default) or "full" (the whole figure). */
+  body?: BodyMode;
   framing?: Framing;
   transparent?: boolean;
   type?: "image/png" | "image/webp" | "image/jpeg";
@@ -31,11 +35,13 @@ export function avatarImage(seed: string, options: AvatarImageOptions = {}): Pro
   const key = JSON.stringify([seed, options]);
   let hit = cache.get(key);
   if (!hit) {
-    const { size = 128, framing, transparent, type, ...traits } = options;
+    const { size = 128, height, framing, transparent, type, ...traits } = options;
+    // Full bodies show the head small, so a coarser mesh holds up at the same pixel size.
+    const small = Math.max(size, height ?? 0) <= (traits.body === "full" ? 320 : 160);
     hit = sharedFactory()
-      .create(seed, { ...traits, quality: size <= 160 ? 0.75 : 1 })
+      .create(seed, { ...traits, quality: small ? 0.75 : 1 })
       .then((avatar) => {
-        const url = snapshotAvatar(avatar, { size, framing, transparent, type });
+        const url = snapshotAvatar(avatar, { size, height, framing, transparent, type });
         disposeAvatar(avatar);
         return url;
       });
@@ -49,6 +55,8 @@ export function avatarImage(seed: string, options: AvatarImageOptions = {}): Pro
 
 export interface MountOptions extends AvatarOptions {
   style?: AvatarStyle;
+  /** "bust" (default) or "full" (the whole figure). */
+  body?: BodyMode;
   framing?: Framing;
   transparent?: boolean;
   /** Idle blinking and sway. Default true (off when the user prefers reduced motion). */
@@ -110,7 +118,7 @@ export function mountAvatar(canvas: HTMLCanvasElement, seed: string, options: Mo
   const show = (s: string, o: MountOptions) => {
     const id = ++request;
     const { framing, transparent: _, animate: __, interactive: ___, ...traits } = o;
-    if (framing) stage.frame(framing);
+    stage.framing = framing;
     sharedFactory()
       .create(s, traits)
       .then((avatar) => {

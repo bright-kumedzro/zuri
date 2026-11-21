@@ -1,6 +1,6 @@
 # @brightkumedzro/zuri-react
 
-`<Avatar seed="…" />` for React, Next.js and friends: a unique 3D, toon or flat avatar for any string (a user ID, an
+`<Avatar seed="…" />` for React, Next.js and friends: a unique 3D, toon, realistic or flat avatar for any string (a user ID, an
 email, a name). The same seed is always the same face.
 
 **[Docs](https://zuri-olive.vercel.app/docs#react) · [Builder](https://zuri-olive.vercel.app/#builder) · [GitHub](https://github.com/bright-kumedzro/zuri)**
@@ -19,7 +19,7 @@ import { Avatar } from "@brightkumedzro/zuri-react";
 <Avatar seed={user.id} hair="locs" outfit="kente" presentation="feminine" />
 ```
 
-Props: `seed`, `size` (CSS px, default 64), `look` (`"3d"`, `"toon"`, `"flat"`), `live`, `shape` (`"circle"`,
+Props: `seed`, `size` (CSS px, default 64), `look` (`"3d"`, `"toon"`, `"real"`, `"flat"`), `body` (`"bust"` or `"full"`), `live`, `shape` (`"circle"`,
 `"rounded"`, `"square"`), `transparent`, `alt`, `className`, `style`, plus every trait option (`hair`, `skin`, `outfit`,
 `faceShape`, `expression`, …).
 
