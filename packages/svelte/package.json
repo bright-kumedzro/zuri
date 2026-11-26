@@ -4,7 +4,7 @@
   "description": "<Avatar seed=\"…\" /> for Svelte and SvelteKit: deterministic 3D, toon and flat avatars from any string.",
   "license": "MIT",
   "author": "Bright Kumedzro",
-  "homepage": "https://zuri-olive.vercel.app/docs#svelte",
+  "homepage": "https://zuri.brightkumedzro.com/docs#svelte",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/bright-kumedzro/zuri.git",

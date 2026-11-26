@@ -4,7 +4,7 @@
   "description": "<Avatar seed=\"…\" /> for Vue 3 and Nuxt: deterministic 3D, toon and flat avatars from any string.",
   "license": "MIT",
   "author": "Bright Kumedzro",
-  "homepage": "https://zuri-olive.vercel.app/docs#vue",
+  "homepage": "https://zuri.brightkumedzro.com/docs#vue",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/bright-kumedzro/zuri.git",

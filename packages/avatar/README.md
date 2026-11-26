@@ -4,7 +4,7 @@ A real face for every user. Turn any string (a user ID, an email, a name) into a
 or flat SVG. The same string always gives the same face, and everything is generated from code in the browser or on
 your server. No uploads, no assets, no network requests.
 
-**[Docs](https://zuri-olive.vercel.app/docs) · [Builder](https://zuri-olive.vercel.app/#builder) · [GitHub](https://github.com/bright-kumedzro/zuri)**
+**[Docs](https://zuri.brightkumedzro.com/docs) · [Builder](https://zuri.brightkumedzro.com/#builder) · [GitHub](https://github.com/bright-kumedzro/zuri)**
 
 ## Install
 
@@ -77,7 +77,7 @@ Options: `presentation`, `faceShape` (oval, round, square, heart, long, diamond)
 `glasses`, `facialHair` and `background` (`#rrggbb`). Invalid values are ignored rather than trusted, so it's safe to
 pass options your users chose.
 
-See the [docs](https://zuri-olive.vercel.app/docs) for the full API, React and Vue examples, and `.glb` export.
+See the [docs](https://zuri.brightkumedzro.com/docs) for the full API, React and Vue examples, and `.glb` export.
 
 ## License
 

@@ -3,7 +3,7 @@
 `<Avatar seed="…" />` for Vue 3 and Nuxt: a unique 3D, toon, realistic or flat avatar for any string (a user ID, an email, a name).
 The same seed is always the same face.
 
-**[Docs](https://zuri-olive.vercel.app/docs#vue) · [Builder](https://zuri-olive.vercel.app/#builder) · [GitHub](https://github.com/bright-kumedzro/zuri)**
+**[Docs](https://zuri.brightkumedzro.com/docs#vue) · [Builder](https://zuri.brightkumedzro.com/#builder) · [GitHub](https://github.com/bright-kumedzro/zuri)**
 
 ```sh
 npm i @brightkumedzro/zuri-vue three

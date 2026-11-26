@@ -4,7 +4,7 @@
   "description": "Deterministic avatars generated from any string: live 3D, PNG, .glb and flat SVG. No assets, pure code.",
   "license": "MIT",
   "author": "Bright Kumedzro",
-  "homepage": "https://zuri-olive.vercel.app/docs",
+  "homepage": "https://zuri.brightkumedzro.com/docs",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/bright-kumedzro/zuri.git",
